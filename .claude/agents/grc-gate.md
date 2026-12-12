@@ -28,7 +28,10 @@ $VP $T/packcheck.py --pages 1 --family "Trebuchet MS" CoverNote.docx
 
 `leakscan.py` covers client names, ZMW figures, execution claims, turnaround
 claims, credential misstatements, the bad contact domain, and hidden white or
-zero-point text aimed at an ATS. `packcheck.py` covers page count, fallback fonts
+zero-point text aimed at an ATS. The client names it looks for are kept out of
+this public repo, in `~/.config/tpcl/leakscan-client-names.txt` (one regex per
+line, or point `LEAKSCAN_NAMES_FILE` elsewhere); without that file it exits 2
+rather than report a file clean. `packcheck.py` covers page count, fallback fonts
 and document authorship.
 
 Two things about these tools, because both were bugs once:
