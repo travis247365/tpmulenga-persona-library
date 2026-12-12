@@ -12,6 +12,7 @@ Patterns are word-bounded on purpose. An earlier hand-rolled scan matched
 which costs trust in the gate itself.
 """
 
+import os
 import re
 import sys
 import zipfile
@@ -22,11 +23,35 @@ def _w(*alts):
     """Word-bounded alternation."""
     return re.compile(r"\b(?:" + "|".join(alts) + r")\b", re.I)
 
+# The client names themselves never live in this public repo: writing them
+# here is the very leak this rule exists to stop. They are read at run time
+# from a private file, one regex per line (blank lines and # comments ignored):
+#
+#     $LEAKSCAN_NAMES_FILE, or ~/.config/tpcl/leakscan-client-names.txt
+#
+# Without that file the scan refuses to call anything clean (exit 2).
+NAMES_FILE = Path(os.environ.get(
+    "LEAKSCAN_NAMES_FILE",
+    Path.home() / ".config" / "tpcl" / "leakscan-client-names.txt"))
+
+
+def _client_names():
+    try:
+        lines = NAMES_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    alts = [ln.strip() for ln in lines
+            if ln.strip() and not ln.strip().startswith("#")]
+    return _w(*alts) if alts else None
+
+
+CLIENT_NAMES = _client_names()
+
 RULES = [
     ("CLIENT-NAME", "red",
-     "names a d2c client; SL cl. 8.3.3, RC cl. 8.2, SK MSA cl. 7.1-7.2",
-     _w(r"sl", r"sk", r"ie", r"RC",
-        r"eb")),
+     "names a d2c client; their contracts forbid it (SL cl. 8.3.3, RC cl. 8.2, "
+     "SK MSA cl. 7.1-7.2)",
+     CLIENT_NAMES),
 
     ("VENDOR-NAME", "red",
      "names a client-side vendor from the contracts",
@@ -150,6 +175,8 @@ def scan(path):
 
     findings = []
     for rid, sev, desc, pat in RULES:
+        if pat is None:
+            continue
         for m in pat.finditer(text):
             findings.append((rid, sev, desc, m.group(0).strip()))
 
@@ -163,6 +190,10 @@ def scan(path):
 def main(argv):
     if len(argv) < 2:
         print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if CLIENT_NAMES is None:
+        print(f"CANNOT SCAN - no client names in {NAMES_FILE}; create it "
+              "(one regex per line) or set LEAKSCAN_NAMES_FILE", file=sys.stderr)
         return 2
 
     worst, unreadable = 0, False
